@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="UTF-8">
+    <title>Spell The Word</title>
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;700;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #4682B4; 
+            --panel-bg: #1e3a8a;
+            --accent-yellow: #fbbf24;
+            --accent-green: #10b981;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            font-family: 'Lexend', sans-serif;
+            background-color: var(--bg-color);
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+        }
+
+        #game-container {
+            background: var(--panel-bg);
+            padding: 40px;
+            border-radius: 30px;
+            text-align: center;
+            width: 90%;
+            max-width: 800px;
+            height: 85vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.6);
+            border: 4px solid rgba(255,255,255,0.1);
+            box-sizing: border-box;
+        }
+
+        h1 {
+            font-size: 5rem;
+            margin: 0;
+            font-weight: 900;
+            color: #fff;
+            text-transform: uppercase;
+            letter-spacing: -3px;
+            filter: drop-shadow(5px 5px 0px #000);
+        }
+
+        .stats-bar {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 15px;
+            font-weight: 700;
+            font-size: 1.4rem;
+            color: #fff;
+        }
+
+        .btn-row { 
+            display: flex; 
+            justify-content: center; 
+            gap: 20px; 
+        }
+
+        button {
+            font-family: 'Lexend', sans-serif;
+            border: none;
+            padding: 18px 35px;
+            font-size: 1.5rem;
+            border-radius: 15px;
+            cursor: pointer;
+            font-weight: 900;
+            text-transform: uppercase;
+            transition: all 0.1s;
+        }
+
+        .btn-hear { background: var(--accent-yellow); color: #000; box-shadow: 0 6px 0 #b45309; }
+        .btn-check { background: var(--accent-green); color: #fff; box-shadow: 0 6px 0 #047857; }
+        button:active { transform: translateY(4px); box-shadow: 0 2px 0 #000; }
+
+        #box {
+            font-family: 'Lexend', sans-serif;
+            padding: 15px;
+            font-size: 3rem;
+            width: 85%;
+            border-radius: 20px;
+            border: none;
+            text-align: center;
+            outline: none;
+            background: #fff;
+            color: #0f172a;
+            transition: all 0.3s ease;
+            margin: 0 auto;
+        }
+
+        /* 3rd Try styling */
+        .box-large {
+            transform: scale(1.1);
+            border: 5px solid var(--accent-yellow) !important;
+            background: #fffef0 !important;
+        }
+
+        #message-area { height: 130px; display: flex; flex-direction: column; justify-content: center; }
+        #message { font-size: 2rem; font-weight: 900; color: #fff; margin-bottom: 5px; }
+        #hint { color: var(--accent-yellow); font-size: 3.5rem; font-weight: 900; letter-spacing: 5px; }
+        .hint-sub { font-size: 1.2rem; color: #94a3b8; font-weight: 400; }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="game-ui" style="height: 100%; display: flex; flex-direction: column; justify-content: space-between;">
+        <h1>SPELL THE WORD</h1>
+        
+        <div class="stats-bar">
+            <span>WORD: <span id="count">1</span>/10</span>
+            <span>SCORE: <span id="score">0</span></span>
+        </div>
+
+        <div class="btn-row">
+            <button class="btn-hear" onclick="speakWord()">Hear Word</button>
+            <button class="btn-check" onclick="checkAnswer()">Check</button>
+        </div>
+
+        <input type="text" id="box" autocomplete="off" placeholder="...">
+        
+        <div id="message-area">
+            <div id="message"></div>
+            <div id="hint-area">
+                <div id="hint"></div>
+                <div id="hint-text" class="hidden">type the word into the box</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="end-screen" class="hidden">
+        <h1>WELL DONE!</h1>
+        <p style="font-size: 3rem; color: #fff;">YOU SCORED <span id="final-score">0</span>!</p>
+        <button class="btn-hear" onclick="location.reload()">PLAY AGAIN</button>
+    </div>
+</div>
+
+<script>
+    const list = {
+        short: ['bang','hang','sang','gang','king','wing','sing','fang','long','song','gong','lung','hung','rung'],
+        long: ['slang','sprang','bring','thing','swing','sting','string','among','along','stung','sung']
+    };
+
+    let word = "", total = 0, score = 0, tries = 0, firstTimeSuccesses = 0, used = [];
+    const box = document.getElementById('box');
+
+    setInterval(() => { box.focus(); }, 100);
+
+    function speakWord() {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(word);
+        utterance.lang = 'en-GB';
+        utterance.rate = 0.85;
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function getWord() {
+        if (total >= 10) {
+            document.getElementById('game-ui').classList.add('hidden');
+            document.getElementById('end-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+            return;
+        }
+
+        let pool = (firstTimeSuccesses >= 4 || total >= 6) ? list.long : list.short;
+        let avail = pool.filter(w => !used.includes(w));
+        if (avail.length === 0) avail = pool; 
+
+        word = avail[Math.floor(Math.random() * avail.length)];
+        used.push(word);
+        
+        tries = 0; 
+        total++;
+        box.classList.remove('box-large');
+        
+        document.getElementById('count').innerText = total;
+        box.value = "";
+        document.getElementById('message').innerText = "";
+        document.getElementById('hint').innerText = "";
+        document.getElementById('hint-text').classList.add('hidden');
+    }
+
+    function checkAnswer() {
+        const val = box.value.toLowerCase().trim();
+        if (!val) return;
+
+        if (val === word) {
+            if (tries < 2) {
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.7 } });
+                let points = (tries === 0) ? 10 : 5;
+                if (tries === 0) firstTimeSuccesses++;
+                score += points;
+            }
+            
+            document.getElementById('score').innerText = score;
+            document.getElementById('message').style.color = "#10b981";
+            document.getElementById('message').innerText = "CORRECT!";
+            setTimeout(getWord, 1200);
+        } else {
+            tries++;
+            if (tries === 1) {
+                document.getElementById('message').style.color = "#fbbf24";
+                document.getElementById('message').innerText = "TRY AGAIN";
+                box.value = "";
+            } else if (tries === 2) {
+                box.classList.add('box-large');
+                document.getElementById('message').innerText = "";
+                document.getElementById('hint').innerText = word.toLowerCase();
+                document.getElementById('hint-text').className = 'hint-sub';
+                box.value = "";
+                
+                setTimeout(() => { 
+                    if (document.getElementById('hint').innerText !== "") {
+                        document.getElementById('hint').innerText = ""; 
+                        document.getElementById('hint-text').classList.add('hidden');
+                        getWord(); 
+                    }
+                }, 10000);
+            }
+        }
+    }
+
+    box.addEventListener('keypress', (e) => { if (e.key === 'Enter') checkAnswer(); });
+    window.onload = getWord;
+</script>
+</body>
+</html>
